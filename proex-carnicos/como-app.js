@@ -1,7 +1,8 @@
 /* como-app.js — hace que una página funcione como aplicación (Kalarca).
    Uso: <script src="como-app.js" data-nombre="PROEX" data-color="#e3161d" defer></script>
    - Registra sw.js (abre sin señal).
-   - Botón «📲 Instalar app»: usa el que tenga id="instalar" o crea uno flotante abajo a la izquierda.
+   - Botón «📲 Instalar app»: usa el que tenga id="instalar"; si no hay, pone una franja delgada ARRIBA (en el flujo de la
+     página, nunca flotante: no tapa textos, QR ni formularios) que se puede cerrar, y un enlace en el <footer> si existe.
    - Si el navegador no deja instalar directo (Telegram, Instagram, Facebook, iPhone), explica los pasos. */
 (() => {
   'use strict';
@@ -24,8 +25,13 @@
 
   const css = document.createElement('style');
   css.textContent = `
-  .ca-boton{position:fixed;left:12px;bottom:max(14px,env(safe-area-inset-bottom));z-index:9000;border:0;border-radius:999px;
-    padding:.5rem .8rem;font:800 .78rem system-ui,sans-serif;opacity:.95;color:#fff;background:${color};box-shadow:0 6px 20px rgba(0,0,0,.45);cursor:pointer}
+  .ca-franja{position:relative;display:flex;align-items:center;justify-content:center;gap:.6rem;width:100%;box-sizing:border-box;
+    padding:calc(.4rem + env(safe-area-inset-top,0px)) 2.4rem .4rem;background:${color};color:#fff;font:500 .8rem/1.3 system-ui,sans-serif;flex:none}
+  .ca-franja .ca-boton{border:1px solid rgba(255,255,255,.75);background:rgba(255,255,255,.14);color:#fff;border-radius:999px;
+    padding:.28rem .75rem;font:800 .78rem system-ui,sans-serif;cursor:pointer;white-space:nowrap}
+  .ca-franja .ca-x{position:absolute;right:.4rem;bottom:.25rem;border:0;background:transparent;color:#fff;font:400 1.1rem system-ui;
+    padding:.2rem .5rem;cursor:pointer;opacity:.85}
+  .ca-pie{display:inline-block;margin-top:.5rem;border:0;background:none;color:inherit;font:inherit;text-decoration:underline;cursor:pointer;padding:0}
   .ca-velo{position:fixed;inset:0;z-index:9500;background:rgba(0,0,0,.65);display:flex;align-items:flex-end;justify-content:center}
   .ca-caja{width:min(460px,100%);background:#141414;color:#f4f1ec;border-radius:18px 18px 0 0;padding:1.3rem 1.3rem max(1.3rem,env(safe-area-inset-bottom));
     font:400 .95rem/1.5 system-ui,sans-serif;box-shadow:0 -10px 40px rgba(0,0,0,.5)}
@@ -36,17 +42,38 @@
   .ca-copiar{background:#2a2a2a!important;margin-bottom:.5rem}`;
   document.head.appendChild(css);
 
-  let boton = document.getElementById('instalar');
-  if (!boton) {
-    boton = document.createElement('button');
-    boton.className = 'ca-boton'; boton.type = 'button';
-    boton.textContent = '📲 Instalar';
-    document.body.appendChild(boton);
+  // Botones que abren la instalación: el propio de la página (id="instalar") o la franja de arriba + el enlace del pie.
+  const botones = [];
+  let franja = null;
+  const propio = document.getElementById('instalar');
+  if (propio) { propio.hidden = false; botones.push(propio); }
+  else {
+    let cerrada = false;
+    try { cerrada = sessionStorage.getItem('ca-franja') === 'no'; } catch (e) {}
+    if (!cerrada) {
+      franja = document.createElement('div');
+      franja.className = 'ca-franja';
+      franja.innerHTML = `<span>Úsala como app</span><button class="ca-boton" type="button">📲 Instalar app</button>
+        <button class="ca-x" type="button" aria-label="Cerrar">×</button>`;
+      document.body.prepend(franja);
+      botones.push(franja.querySelector('.ca-boton'));
+      franja.querySelector('.ca-x').onclick = () => {
+        franja.remove(); franja = null;
+        try { sessionStorage.setItem('ca-franja', 'no'); } catch (e) {}
+      };
+    }
+    const pie = document.querySelector('footer');
+    if (pie) {
+      const b = document.createElement('button');
+      b.className = 'ca-pie'; b.type = 'button'; b.textContent = '📲 Instalar como app';
+      pie.appendChild(document.createElement('br')); pie.appendChild(b);
+      botones.push(b);
+    }
   }
-  boton.hidden = false;
+  const ocultar = () => { botones.forEach(b => { b.hidden = true; }); if (franja) { franja.remove(); franja = null; } };
 
   addEventListener('beforeinstallprompt', e => { e.preventDefault(); pedido = e; });
-  addEventListener('appinstalled', () => { boton.hidden = true; cerrar(); });
+  addEventListener('appinstalled', () => { ocultar(); cerrar(); });
 
   let velo = null;
   function cerrar() { if (velo) { velo.remove(); velo = null; } }
@@ -76,13 +103,13 @@
     document.body.appendChild(velo);
   }
 
-  boton.addEventListener('click', async () => {
+  botones.forEach(boton => boton.addEventListener('click', async () => {
     if (pedido) {
       try {
         await pedido.prompt();
         const r = await pedido.userChoice; pedido = null;
-        if (r.outcome === 'accepted') boton.hidden = true;
+        if (r.outcome === 'accepted') ocultar();
       } catch (e) { guia(); }
     } else guia();
-  });
+  }));
 })();

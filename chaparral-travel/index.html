@@ -112,6 +112,11 @@ h2 small{display:block;font-family:Manrope,sans-serif;font-size:12px;letter-spac
 /* ---------- EXPERIENCIAS ---------- */
 .carril{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;padding:18px 22px 10px;margin:0 -22px;scrollbar-width:none}
 .carril::-webkit-scrollbar{display:none}
+.car-nav{display:flex;justify-content:flex-end;gap:10px;margin-top:10px}
+.car-nav button{width:42px;height:42px;border-radius:50%;border:1px solid var(--borde);background:var(--bosque);color:#f6f0e2;font-size:24px;line-height:1;cursor:pointer;display:grid;place-items:center}
+.car-nav button:disabled{opacity:.35;cursor:default}
+.car-nav button:focus-visible,.puntos button:focus-visible{outline:3px solid #ffd27a;outline-offset:2px}
+.car-nav span{margin-right:auto;align-self:center;font-size:13px;opacity:.8}
 .exp{flex:none;width:82%;scroll-snap-align:center;border-radius:var(--r);overflow:hidden;background:var(--bosque);
   border:1px solid var(--borde);display:flex;flex-direction:column}
 .exp .vista{position:relative;aspect-ratio:16/11;overflow:hidden;background:#1a3a2e}
@@ -142,6 +147,7 @@ h2 small{display:block;font-family:Manrope,sans-serif;font-size:12px;letter-spac
 .puntos{display:flex;justify-content:center;gap:6px;margin-top:6px}
 .puntos i{width:7px;height:7px;border-radius:99px;background:rgba(246,240,226,.25);transition:all .25s}
 .puntos i.on{width:22px;background:var(--sol)}
+.puntos{gap:10px;margin-top:10px}.puntos i{width:10px;height:10px;cursor:pointer}.puntos i.on{width:26px}
 
 /* ---------- RESERVA ---------- */
 .reserva{margin:0 22px;border-radius:26px;padding:24px 20px;position:relative;overflow:hidden;
@@ -331,7 +337,8 @@ footer{padding:34px 22px 44px;text-align:center}
 <!-- ================= EXPERIENCIAS ================= -->
 <section class="aparece" style="padding-bottom:10px">
   <h2 class="display"><small>Elige tu aventura</small>Lo mejor de nuestra tierra</h2>
-  <p class="intro">Desliza para ver los planes y pregunta por el que más te guste.</p>
+  <p class="intro">Desliza o usa las flechas para ver los planes y pregunta por el que más te guste.</p>
+  <div class="car-nav"><span id="car-cuenta" aria-live="polite"></span><button type="button" id="car-ant" aria-label="Plan anterior">‹</button><button type="button" id="car-sig" aria-label="Plan siguiente">›</button></div>
   <div class="carril" id="carril"></div>
   <div class="puntos" id="puntos"></div>
 </section>
@@ -343,7 +350,7 @@ footer{padding:34px 22px 44px;text-align:center}
   <form class="reserva" id="reserva">
     <h2 class="display" style="position:relative;z-index:1"><small style="color:#ffd27a">En 30 segundos</small>Arma tu plan</h2>
     <p class="intro" style="position:relative;z-index:1;color:#cfe0d2">Llena esto y te llega listo a nuestro WhatsApp.</p>
-    <div class="campo"><label for="f-plan">¿Qué quieres vivir?</label><select id="f-plan"></select></div>
+    <div class="campo"><label for="f-plan">¿Qué quieres vivir?</label><select id="f-plan" required><option value="" disabled selected>Elige un plan…</option></select></div>
     <div class="fila">
       <div class="campo"><label for="f-fecha">Fecha</label><input type="date" id="f-fecha"></div>
       <div class="campo"><label>Personas</label>
@@ -571,7 +578,7 @@ PLANES.forEach((p,i) => {
         <a class="pedir" target="_blank" rel="noopener" href="${wa(`Hola Chaparral Travel 👋 Quiero información del plan *${p.nombre}*. ¿Qué fechas y precio tienen?`)}">Preguntar por este plan →</a>
       </div>
     </article>`);
-  puntos.insertAdjacentHTML("beforeend", `<i class="${i?"":"on"}"></i>`);
+  puntos.insertAdjacentHTML("beforeend", `<i class="${i?"":"on"}" data-i="${i}" role="button" tabindex="0" aria-label="Ver plan ${i+1}: ${p.nombre}"></i>`);
   sel.insertAdjacentHTML("beforeend", `<option>${p.nombre}</option>`);
 });
 sel.insertAdjacentHTML("beforeend", `<option>Plan personalizado / grupo</option>`);
@@ -588,10 +595,25 @@ document.querySelectorAll(".galeria").forEach(g => {
 });
 if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
   setInterval(() => document.querySelectorAll(".galeria:not([data-quieta])").forEach(g => mover(g, 1)), 4200);
-carril.addEventListener("scroll", () => {
-  const w = carril.firstElementChild.offsetWidth + 14, i = Math.round(carril.scrollLeft / w);
+/* carrusel: flechas, puntos que se tocan y «2 de 9» */
+const ancho = () => carril.firstElementChild.offsetWidth + 14;
+const actual = () => Math.max(0, Math.min(PLANES.length - 1, Math.round(carril.scrollLeft / ancho())));
+const ir = i => carril.scrollTo({ left: i * ancho(), behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+function marcar(){
+  const i = actual();
   puntos.querySelectorAll("i").forEach((d,j) => d.classList.toggle("on", j === i));
-}, {passive:true});
+  document.getElementById("car-ant").disabled = i === 0;
+  document.getElementById("car-sig").disabled = i === PLANES.length - 1;
+  document.getElementById("car-cuenta").textContent = `${i + 1} de ${PLANES.length}`;
+}
+document.getElementById("car-ant").onclick = () => ir(actual() - 1);
+document.getElementById("car-sig").onclick = () => ir(actual() + 1);
+puntos.querySelectorAll("i").forEach(d => {
+  d.onclick = () => ir(+d.dataset.i);
+  d.onkeydown = ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); ir(+d.dataset.i); } };
+});
+carril.addEventListener("scroll", marcar, {passive:true});
+marcar();
 
 /* ====== FORMULARIO ====== */
 const fecha = document.getElementById("f-fecha"), personas = document.getElementById("f-personas");
@@ -602,6 +624,7 @@ document.querySelectorAll(".contador button").forEach(b => b.onclick = () => {
 });
 document.getElementById("reserva").onsubmit = ev => {
   ev.preventDefault();
+  if (!sel.value) { aviso("Primero elige un plan"); sel.focus(); return; }
   const nombre = document.getElementById("f-nombre").value.trim();
   let f = "por definir";
   if (fecha.value) f = new Date(fecha.value + "T12:00").toLocaleDateString("es-CO",{weekday:"long",day:"numeric",month:"long"});
